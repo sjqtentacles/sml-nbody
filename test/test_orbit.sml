@@ -66,6 +66,40 @@ struct
       val bhQ = N.stepNBH { g = g, theta = 0.3 } dt (steps div 4) bs0
       val () = checkApproxTol 2E~2 "BH(theta=0.3) keeps near-circular separation"
                  (2.0, sep bhQ)
+
+      val () = Harness.section "momentum: exact for the direct sum, drifts under Barnes-Hut"
+      (* total momentum of these starts at zero; no two bodies are alike *)
+      val sys =
+        [ body (0.0, 0.0, 0.5, ~0.25, 4.0)
+        , body (1.0, 0.2, ~1.0, 0.0, 1.0)
+        , body (1.3, 0.1, ~0.5, 0.5, 2.0) ]
+      val () = checkVecTol 1E~12 "stepDirect: 3-body momentum conserved"
+                 (V.zero, N.totalMomentum (N.stepNDirect g 0.001 200 sys))
+      (* a heavy center and eight light bodies on a ring, as in the demo *)
+      val ring =
+        body (0.0, 0.0, 0.0, 0.0, 1000.0)
+        :: List.tabulate (8, fn i =>
+             let
+               val a = 2.0 * Math.pi * real i / 8.0
+               val u = Math.sqrt 200.0
+             in body (5.0 * Math.cos a, 5.0 * Math.sin a,
+                      ~u * Math.sin a, u * Math.cos a, 1.0) end)
+      val drift =
+        V.length (N.totalMomentum (N.stepNBH { g = g, theta = 0.5 } 0.0005 500 ring))
+      val () = Harness.check "stepBH(theta=0.5): momentum drift below 1e-3"
+                 (drift < 1E~3)
+
+      val () = Harness.section "energy: coincident bodies do not interact"
+      val twin = body (1.0, 1.0, 0.0, 0.0, 1.0)
+      val () = checkApprox "potential energy of a coincident pair is 0"
+                 (0.0, N.potentialEnergy g [ twin, twin ])
+      val () = checkApprox "coincident massless pair is 0, not nan"
+                 (0.0, N.totalEnergy g [ body (1.0, 1.0, 0.0, 0.0, 0.0)
+                                       , body (1.0, 1.0, 0.0, 0.0, 0.0) ])
+      (* each twin still pairs with a body at distance 2: -2 * 3/2 = -3 *)
+      val () = checkApprox "other pairs still count"
+                 (~3.0, N.potentialEnergy g
+                          [ twin, twin, body (3.0, 1.0, 0.0, 0.0, 3.0) ])
     in
       ()
     end

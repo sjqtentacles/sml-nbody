@@ -12,13 +12,18 @@
      - Force approximation: `bhAccel {g, theta}` walks the tree, treating a
        region as a single point mass at its center of mass when its width `s`
        and the distance `d` to the query point satisfy `s/d < theta` (the
-       opening angle), and otherwise recursing.  `theta = 0` recurses fully and
+       opening angle), and otherwise recursing.  A region that contains the
+       query point is never lumped, so a body is not pulled by its own mass
+       whatever `theta` is.  `theta = 0` recurses fully and
        so reproduces the direct O(n^2) sum (`directAccel`) to rounding.
 
      - A symplectic velocity-Verlet (leapfrog) integrator over all bodies,
        available both with the Barnes-Hut approximation (`stepBH`) and the exact
-       direct sum (`stepDirect`).  Pairwise forces are equal and opposite, so
-       total momentum is conserved.
+       direct sum (`stepDirect`).  Direct pairwise forces are equal and
+       opposite, so `stepDirect` conserves total momentum to rounding.  The
+       Barnes-Hut forces on a pair are approximated separately and do not
+       cancel exactly, so under `stepBH` momentum can drift slightly when
+       `theta > 0`.
 
    Acceleration is computed at a *point*; a mass at zero distance (a body's own
    contribution, or coincident masses) contributes nothing, so self-interaction
@@ -51,7 +56,10 @@ sig
   type tree
 
   (* Build a quadtree from a list of bodies (the bounding square is computed
-     automatically).  An empty list yields an empty tree. *)
+     automatically).  An empty list yields an empty tree.  If the bodies have
+     no finite bounding square (an infinite coordinate, or a span beyond the
+     range of `real`) the tree is a flat list and forces are summed directly;
+     a nan position gives nan accelerations, as in `directAccel`. *)
   val build : body list -> tree
 
   (* Aggregate mass and mass-weighted center of mass of a (sub)tree. *)
@@ -84,7 +92,8 @@ sig
   val totalMomentum : body list -> V.t
   val centerOfMass  : body list -> V.t
   val kineticEnergy : body list -> real
-  (* Sum over distinct pairs of -g m_i m_j / r_ij. *)
+  (* Sum over distinct pairs of -g m_i m_j / r_ij.  Coincident pairs
+     contribute nothing, matching the force. *)
   val potentialEnergy : real -> body list -> real
   val totalEnergy     : real -> body list -> real
 end

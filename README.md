@@ -12,7 +12,7 @@ under both [MLton](http://mlton.org/) and [Poly/ML](https://www.polyml.org/).
 
 ## Status
 
-- 31 assertions, green on MLton and Poly/ML (byte-identical pass count).
+- 47 assertions, green on MLton and Poly/ML (byte-identical pass count).
 - Basis-library + vendored `sml-glm` only; deterministic across compilers.
 - Vendors `sml-glm` (Layout B), so the repo builds standalone.
 
@@ -113,13 +113,17 @@ val totalEnergy     : real -> body list -> real
   of mass, and side length.
 - `bhAccel {g, theta}` treats a node as a single point mass at its center of
   mass when its width `s` and the distance `d` to the query point satisfy
-  `s/d < theta`, otherwise it recurses. **`theta = 0` recurses fully and equals
+  `s/d < theta`, otherwise it recurses. A node that contains the query point is
+  always opened, so a body never feels its own mass. **`theta = 0` recurses fully and equals
   `directAccel` to rounding**; larger `theta` trades accuracy for speed.
 - `stepDirect` / `stepBH` advance every body one velocity-Verlet (leapfrog)
-  step. The method is **symplectic** (energy stays bounded) and, because the
-  pairwise forces are equal and opposite, **conserves total momentum** to
-  rounding. `stepBH` rebuilds the tree each step.
-- `potentialEnergy g` sums `−g·mᵢ·mⱼ / rᵢⱼ` over distinct pairs;
+  step. The method is **symplectic** (energy stays bounded). `stepDirect` also
+  **conserves total momentum** to rounding, because the direct pairwise forces
+  are equal and opposite. `stepBH` rebuilds the tree each step; its forces are
+  approximated body by body and do not cancel exactly, so with `theta > 0`
+  total momentum can drift slightly.
+- `potentialEnergy g` sums `−g·mᵢ·mⱼ / rᵢⱼ` over distinct pairs, skipping
+  coincident ones as the force does;
   `totalEnergy = kineticEnergy + potentialEnergy`.
 - Everything is pure and deterministic: bodies are given explicitly (no RNG),
   so the same inputs produce the same reals on every run, machine, and compiler.
@@ -196,8 +200,9 @@ Final positions after 2000 steps  (O = central, * = ring body):
 ```
 
 The total energy `E` holds at `−804.4878` across the run (symplectic leapfrog)
-and the total momentum magnitude `|P|` stays at the round-off floor — the ring
-is momentum-balanced by construction.
+and the total momentum magnitude `|P|`, zero by construction at the start,
+drifts to `0.0002`: Barnes-Hut forces are not exactly pairwise-symmetric. The
+same run with `stepNDirect` keeps `|P|` at the round-off floor.
 
 ### Poly/ML note
 
